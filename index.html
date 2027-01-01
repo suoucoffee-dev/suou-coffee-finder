@@ -238,7 +238,7 @@ body{
 }
 
 .res-item-body{padding:12px}
-.res-comment{font-size:11.5px;color:var(--text);line-height:1.75;opacity:.85;margin-bottom:10px}
+.res-comment{white-space:pre-line;font-size:11.5px;color:var(--text);line-height:1.75;opacity:.85;margin-bottom:10px}
 .reason-tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
 .rtag{
   display:flex;align-items:center;gap:3px;
@@ -803,6 +803,19 @@ function parseCSVRow(row){
   return result;
 }
 
+// CSV全体を行に分ける。コメント欄などのセルの中の改行（"…"の内側）では分けない
+function splitCSVRows(csv){
+  const rows=[];
+  let cur='',inQ=false;
+  for(const c of csv){
+    if(c==='"')inQ=!inQ;
+    if(c==='\n'&&!inQ){rows.push(cur);cur='';}
+    else cur+=c;
+  }
+  rows.push(cur);
+  return rows;
+}
+
 // スプレッドシートから全データを読み込む
 // 列順: A=No, B=豆名, C=品名, D=カテゴリ, E=在庫,
 //       F=100g, G=200g, H=300g, I=400g, J=500g,
@@ -812,7 +825,7 @@ async function loadData(){
   try{
     const res=await fetch(SHEET_URL+'&t='+Date.now());
     const csv=await res.text();
-    const rows=csv.trim().split('\n').slice(1);
+    const rows=splitCSVRows(csv.trim()).slice(1);
     const newBeans=[];
     rows.forEach(row=>{
       const c=parseCSVRow(row);
