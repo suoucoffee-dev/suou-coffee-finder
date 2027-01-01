@@ -541,6 +541,9 @@ body{min-height:100vh;flex-direction:column}
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
+  // お試しページ（test.～.pages.dev など）と手元での確認は、本物の集計に混ぜない
+  const TRACK_TEST=/(^|\.)localhost$|^127\.|\.suou-coffee-finder\.pages\.dev$/.test(location.hostname);
+  if(TRACK_TEST)window['ga-disable-G-QCWKEKYN1L']=true;
   gtag('js', new Date());
   gtag('config', 'G-QCWKEKYN1L');
 </script>
@@ -647,6 +650,39 @@ const Qs=[
 ];
 
 let ans={}, step=0;
+let trackStarted=false; // この診断の「スタート」を記録したか（前の質問に戻っても二重に数えない）
+
+// 利用状況の記録（Google アナリティクス）。診断の回数と結果に出た豆だけを送り、お客様の回答や個人の情報は送らない。
+// 記録に失敗しても診断は止めない
+function track(name,params){
+  try{
+    if(TRACK_TEST)showTrackTest(name,params);
+    else gtag('event',name,params||{});
+  }catch(e){}
+}
+// 結果に出た豆。アナリティクスの「e コマース購入数」でアイテム名ごとの「閲覧されたアイテム数」として見られる
+function trackResult(beans){
+  track('shindan_complete');
+  track('view_item',{items:beans.map((b,i)=>({
+    item_id:`No.${b.no}`,
+    item_name:[b.n1,b.n2].filter(Boolean).join(' '),
+    item_category:`${i+1}位`,
+  }))});
+}
+// お試しページだけ、何が記録されるかを画面の下に出す
+function showTrackTest(name,params){
+  const label={shindan_start:'診断スタート',shindan_complete:'診断完了',shindan_no_match:'合う豆なし',view_item:'結果の豆'}[name]||name;
+  let box=document.getElementById('trackTest');
+  if(!box){
+    box=document.createElement('div');
+    box.id='trackTest';
+    box.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:10000;background:rgba(0,0,0,.82);color:#fff;font-size:12px;line-height:1.6;padding:8px 12px;border-radius:8px;pointer-events:none;white-space:pre-line;';
+    document.body.appendChild(box);
+  }
+  const line=label+(params&&params.items?'：'+params.items.map(x=>`${x.item_category} ${x.item_id} ${x.item_name}`).join(' ／ '):'');
+  box.dataset.log=((box.dataset.log?box.dataset.log+'\n':'')+line).split('\n').slice(-4).join('\n');
+  box.textContent='【お試し】記録される内容（ここでは送信しません）\n'+box.dataset.log;
+}
 let autoResetTimer=null;
 const AUTO_RESET_SEC=180; // 3分
 
@@ -969,6 +1005,7 @@ function goBack(){
 }
 
 function pick(id,val){
+  if(!trackStarted){trackStarted=true;track('shindan_start');}
   ans[id]=val;
   if(step<Qs.length-1){step++;renderQ();}
   else showResult();
@@ -1020,6 +1057,7 @@ function showResult(){
         <div style="font-size:13px;color:var(--sub);line-height:1.7;margin-bottom:24px;">産地・価格帯・カフェインの条件を変えると見つかるかもしれません。</div>
         <button class="btn-restart" onclick="restart()">もう一度試す</button>
       </div></div>`;
+    track('shindan_no_match');
     startAutoReset();
     return;
   }
@@ -1065,13 +1103,14 @@ function showResult(){
   const rb=document.getElementById('resBody');
   rb.classList.remove('hidden');
   rb.innerHTML=`<div class="res-card"><div class="res-head"><div class="res-head-title">あなたへのおすすめ</div><div class="res-count">上位${top3.length}候補</div></div>${relaxMsg?`<div class="relax-warn">${relaxMsg}</div>`:''}${staffHtml}<div class="top3-grid">${cardsHtml}</div>${altHtml}<div class="action-bar"><button class="btn-restart" onclick="restart()">もう一度診断する</button></div><div class="auto-reset-wrap"><div class="auto-reset-track"><div class="auto-reset-fill" id="autoResetBar" style="width:100%"></div></div><div class="auto-reset-txt" id="autoResetTxt">180秒後に自動でリセットします</div></div></div>`;
+  trackResult(top3);
   requestAnimationFrame(()=>requestAnimationFrame(()=>{rb.querySelectorAll('.mbar-fill').forEach(el=>{el.style.width=el.dataset.t})}));
   startAutoReset();
 }
 
 function restart(){
   clearAutoReset();
-  ans={};step=0;
+  ans={};step=0;trackStarted=false;
   document.getElementById('resBody').classList.add('hidden');
   document.getElementById('qBody').classList.remove('hidden');
   document.getElementById('qBody').className='';
