@@ -803,6 +803,18 @@ function parseCSVRow(row){
   return result;
 }
 
+// カテゴリの書き方の違い（スペシャルティー／スペシャリテー／オリジナルブレンドコーヒー など）を同じものとして扱う。
+// そろえないと、予算で絞ったときに候補から外れてしまう。知らない書き方はそのまま返す
+function normCat(cat){
+  const c=cat.normalize('NFKC').replace(/\s/g,'');
+  if(/デカフェ|カフェインレス/.test(c))return 'デカフェ';
+  if(c.includes('ブレンド'))return 'オリジナルブレンド';
+  if(/^スーパー.*スペシ[ャヤ][ルリ]/.test(c))return 'スーパースペシャリティー';
+  if(/^スペシ[ャヤ][ルリ]/.test(c))return 'スペシャリティー';
+  if(c.includes('スタンダード'))return 'スタンダード';
+  return cat;
+}
+
 // CSV全体を行に分ける。コメント欄などのセルの中の改行（"…"の内側）では分けない
 function splitCSVRows(csv){
   const rows=[];
@@ -836,7 +848,7 @@ async function loadData(){
         no,
         n1:c[1]||'',
         n2:c[2]||'',
-        cat:c[3]||'',
+        cat:normCat(c[3]||''),
         inStock,
         price:parseInt(c[5])||0,   // 100g価格をデフォルト価格に
         p100:parseInt(c[5])||0,
